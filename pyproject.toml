@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentsecrets"
+version = "0.2.0"
+description = "Zero-dependency positional & contextual secret scanner for AI coding-agent configuration files."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = []
+keywords = ["security", "secret-scanning", "ai-agents", "claude-code", "mcp", "sarif"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Information Technology",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+]
+
+[project.urls]
+Homepage = "https://github.com/ALzaio/agentsecrets"
+Repository = "https://github.com/ALzaio/agentsecrets"
+Issues = "https://github.com/ALzaio/agentsecrets/issues"
+
+[project.scripts]
+agentsecrets = "agentsecrets.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

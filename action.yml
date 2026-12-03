@@ -1,0 +1,62 @@
+name: "agentsecrets"
+description: "Context-aware secret scanner for coding agent configuration files."
+inputs:
+  path:
+    description: "Directory or file path to scan."
+    required: false
+    default: "."
+  min-confidence:
+    description: "Minimum confidence level to report (low, medium, high)."
+    required: false
+    default: "low"
+  git-history:
+    description: "Scan git commit history instead of only working tree files."
+    required: false
+    default: "false"
+  sarif-file:
+    description: "Optional file path to write SARIF v2.1.0 output."
+    required: false
+    default: ""
+  fail-on-findings:
+    description: "Fail the workflow step when findings are detected."
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+    - name: Run agentsecrets scan
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_MIN_CONFIDENCE: ${{ inputs.min-confidence }}
+        INPUT_GIT_HISTORY: ${{ inputs.git-history }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+      run: |
+        set -uo pipefail
+        args=("$INPUT_PATH" "--min-confidence" "$INPUT_MIN_CONFIDENCE")
+        if [ "$INPUT_GIT_HISTORY" = "true" ]; then
+          args+=("--git-history")
+        fi
+
+        if [ -n "$INPUT_SARIF_FILE" ]; then
+          mkdir -p "$(dirname "$INPUT_SARIF_FILE")"
+          PYTHONPATH="${{ github.action_path }}/src" python -m agentsecrets scan "${args[@]}" --format sarif > "$INPUT_SARIF_FILE"
+          rc=$?
+          PYTHONPATH="${{ github.action_path }}/src" python -m agentsecrets scan "${args[@]}" --format text || true
+        else
+          PYTHONPATH="${{ github.action_path }}/src" python -m agentsecrets scan "${args[@]}"
+          rc=$?
+        fi
+
+        if [ "$rc" -eq 2 ]; then
+          exit 2
+        fi
+        if [ "$rc" -eq 1 ] && [ "$INPUT_FAIL_ON_FINDINGS" = "true" ]; then
+          exit 1
+        fi
+        exit 0

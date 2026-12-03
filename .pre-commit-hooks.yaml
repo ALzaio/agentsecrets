@@ -1,0 +1,7 @@
+- id: agentsecrets
+  name: agentsecrets
+  description: Scan git-staged coding agent configuration files for exposed secrets.
+  entry: agentsecrets pre-commit
+  language: python
+  pass_filenames: false
+  always_run: true
