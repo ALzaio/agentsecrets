@@ -10,13 +10,21 @@
 
 Instead of relying solely on provider key prefixes (`AKIA...`, `ghp_...`, `sk-...`), `agentsecrets` parses config ASTs (JSON, JSONC, TOML, JSONL) and tokenizes embedded shell allowlists with POSIX `shlex` to extract **positional CLI passwords**, **inline environment assignments**, **URL userinfo credentials**, **custom HTTP authorization headers**, and **known provider tokens**, while filtering placeholders and scoring local-dev defaults (`localhost`, `postgres`, `root`, `123456`) into deterministic confidence tiers.
 
-📄 **Technical Paper:** [Executive Research Paper (PDF)](docs/EXECUTIVE_TECH_REPORT.pdf) · [Markdown](docs/EXECUTIVE_TECH_REPORT.md)
+Technical Note: [Technical Paper (PDF)](docs/EXECUTIVE_TECH_REPORT.pdf) · [Markdown](docs/EXECUTIVE_TECH_REPORT.md)
 
 ---
 
-## Why `agentsecrets`?
+## Empirical Summary & Honest Scope
 
-In a 1,000-repository public GitHub study (`600` unbiased + `400` targeted repositories, `622` blind-adjudicated findings), **Gitleaks v8.30.1** missed **100%** of positional `cmd_flag_p` (`37/37`) and `cmd_flag_mysql_p` (`11/11`) exposures and achieved `41.35%` finding recall overall—while `agentsecrets` recovered `95.78%` offline (`--min-confidence high`) and reached **`95.65%` precision / `94.22%` F1** (`0.97%` repo FPR across 1,000 repositories) with its optional privacy-preserving Stage-2 triage (`--decider --decider-threshold 0.7`, `ROC-AUC = 0.9837`).
+Across two in-memory public GitHub audits (`1,000` repositories in the primary study and `120` fresh repositories with an explicit `50`-file negative-file miss check):
+
+- **1,000-repository audit (`629` pooled union findings across `177` repositories):** `agentsecrets` accounted for **`98.89%`** (`622/629`) of pooled detections (`176/177` repositories), compared to `26.07%` overlap (`164/629`, or `27.19%` upper-bound union share including `7` `Gitleaks`-only hits). Among the `458` findings detected only by `agentsecrets`, `152` were non-local CLI/URL credentials, `19` non-local HTTP auth headers, `6` known provider keys, and `281` `localhost`/default credentials.
+- **Fresh 120-repository audit (`25` pooled union findings across `7` repositories):** `agentsecrets` captured `25/25` pooled detections (`19` non-local CLI/URL credentials, `1` OpenAI key, `4` `localhost`/defaults, `1` overlap), while `Gitleaks` captured `1/25` (`4.00%`).
+- **Observed misses of `agentsecrets` (known limitations):**
+  - Missed `7` findings caught by `Gitleaks` in `1` repository during the 1,000-repo study (`5` `curl-auth-header`, `1` `curl-auth-user`, `1` `generic-api-key`).
+  - Flagged `3/50` (`6.0%`) negative targeted files in an independent miss probe (`2` high-entropy command literals and `1` non-standard flag).
+  - Missed `sqlcmd -P` inside `.gemini/settings.local.json` (`tools.allowed`) in our unseen blind holdout check.
+- **Stage-2 `--decider` caveat:** On `579` unique groups (`622` findings), `--decider` (`perplexity/pplx-decider-v1.3:free` on redacted inputs) achieved `ROC-AUC = 0.9837` against an AI reviewer's redacted-context labels; because both used redacted context and structural features, this reflects **inter-model agreement (partially circular)** pending human validation, rather than live-verified ground truth.
 
 ---
 
@@ -82,7 +90,7 @@ OPENROUTER_API_KEY=... agentsecrets scan . --decider --decider-threshold 0.7
 
 ## GitHub Actions Integration
 
-Add `ALzaio/agentsecrets@v0.2.0` to `.github/workflows/agentsecrets.yml` to surface findings directly in **GitHub Security → Code Scanning**:
+Add `ALzaio/agentsecrets@v0.2.0` to `.github/workflows/agentsecrets.yml` to surface findings directly in **GitHub Security -> Code Scanning**:
 
 ```yaml
 name: Agent Secrets Scan
@@ -142,21 +150,17 @@ repos:
 
 ---
 
-## Evaluation Summary
+## Pooled Detection & Preliminary Sanity Checks
 
-Full methodology, charts, and ablations are in [docs/EXECUTIVE_TECH_REPORT.pdf](docs/EXECUTIVE_TECH_REPORT.pdf).
+Full methodology, negative-file miss audit, and caveats are documented in [docs/EXECUTIVE_TECH_REPORT.pdf](docs/EXECUTIVE_TECH_REPORT.pdf).
 
-| Benchmark / Study | Mode / Tool | Precision | Recall | F1 | Clean / Repo FPR |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **`bench_sealed`** (30 repos, 31 secrets) | `Gitleaks v8.30.1` | 100.00% | 19.35% | — | 0.00% |
-| `bench_sealed` (30 repos, 31 secrets) | **`agentsecrets` (`low`)** | **100.00%** | **96.77%** | — | **0.00%** |
-| **`holdout_v2_50`** (unseen blind, 50 cases) | `Gitleaks v8.30.1` | 100.00% | 40.00% | 57.14% | 0.00% |
-| `holdout_v2_50` (unseen blind, 50 cases) | **`agentsecrets --min-confidence high`** | **100.00%** | **96.00%** | **97.96%** | **0.00%** |
-| `holdout_v2_50` (unseen blind, 50 cases) | **`agentsecrets --decider`** (`P >= 0.5`) | **100.00%** | **96.00%** | **97.96%** | **0.00%** |
-| **1,000-Repo Study** (622 findings, 237 true leaks) | `Gitleaks v8.30.1 (stdin)` | 59.76% | 41.35% | 48.88% | — |
-| 1,000-Repo Study (622 findings, 237 true leaks) | `agentsecrets --min-confidence high` | 72.76% | 95.78% | 82.70% | 3.88% repo FPR |
-| 1,000-Repo Study (622 findings, 237 true leaks) | **`agentsecrets --decider`** (`P >= 0.5`) | **87.84%** | **94.51%** | **91.06%** | **1.94% repo FPR** |
-| 1,000-Repo Study (622 findings, 237 true leaks) | **`agentsecrets --decider`** (`P >= 0.7`) | **95.65%** | **92.83%** | **94.22%** | **0.97% repo FPR** |
+| Evaluation Set | Scope & Ground Truth | Mode / Tool | Key Result |
+| :--- | :--- | :--- | :--- |
+| **1,000-Repo Study** (`629` union findings) | Real public GitHub (`agentsecrets` union `Gitleaks`) | `Gitleaks v8.30.1 (stdin)` | `26.07%` overlap (`27.19%` upper-bound share) |
+| 1,000-Repo Study (`629` union findings) | Real public GitHub (`agentsecrets` union `Gitleaks`) | `agentsecrets` (`low`) | `98.89%` share (`7` `Gitleaks`-only misses) |
+| **120-Repo Honest Audit** (`25` union findings) | Real public GitHub + `50`-file negative audit | `Gitleaks v8.30.1 (stdin)` | `4.00%` share (`1/25`) |
+| 120-Repo Honest Audit (`25` union findings) | Real public GitHub + `50`-file negative audit | `agentsecrets` (`low`) | `100.00%` share (`25/25`; `3/50` neg-probe flags) |
+| **Unseen `holdout_v2_50`** (synthetic) | `25` real-format / `25` dev-benign | `Gitleaks` vs. `agentsecrets` (`high`) | `40.00%` vs. `96.00%` recall (`0.00%` FPR) |
 
 ---
 
